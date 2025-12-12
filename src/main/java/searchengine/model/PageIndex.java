@@ -1,8 +1,11 @@
 package searchengine.model;
+
 import lombok.Getter;
 import lombok.Setter;
+
 import javax.persistence.*;
 import java.util.Objects;
+
 @Entity
 @Table(name = "page_index")
 @Getter
@@ -19,6 +22,7 @@ public class PageIndex {
     private Lemma lemma;
     @Column(name = "rank", nullable = false)
     private float rank;
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -34,6 +38,7 @@ public class PageIndex {
         return Objects.equals(thisPageId, otherPageId) &&
                 Objects.equals(thisLemmaId, otherLemmaId);
     }
+
     @Override
     public int hashCode() {
         if (this.id != null) {

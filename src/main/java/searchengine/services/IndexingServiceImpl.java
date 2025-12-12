@@ -1,88 +1,108 @@
 package searchengine.services;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import searchengine.config.SiteConfig;
 import searchengine.config.SitesList;
 import searchengine.dto.statistics.IndexingResponse;
-import searchengine.model.*;
-import searchengine.repository.LemmaRepository;
-import searchengine.repository.PageIndexRepository;
-import searchengine.repository.PageRepository;
+import searchengine.model.Site;
+import searchengine.model.Status;
 import searchengine.repository.SiteRepository;
 import searchengine.siteparser.SiteMapBuilder;
+
 import java.io.IOException;
 import java.time.LocalDateTime;
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class IndexingServiceImpl implements IndexingService {
+
     private static final AtomicBoolean indexing = new AtomicBoolean(false);
+
     private final SitesList sitesList;
     private final SiteRepository siteRepository;
-    private final PageRepository pageRepository;
-    private final LemmaRepository lemmaRepository;
-    private final PageIndexRepository pageIndexRepository;
     private final SiteMapBuilder siteMapBuilder;
     private final PageIndexingService pageIndexingService;
+    private final SiteDeletionService siteDeletionService;
+
     @Override
     public boolean isIndexing() {
         return indexing.get();
     }
+
     @Override
     public IndexingResponse startIndexing() {
         log.info("startIndexing called - currentFlag = {}", indexing.get());
-        boolean started = indexing.compareAndSet(false, true);
-        if (!started) {
+        if (!indexing.compareAndSet(false, true)) {
             return new IndexingResponse(false, "Индексация уже запущена");
         }
+
         List<SiteConfig> configuredSites = Optional.ofNullable(sitesList)
                 .map(SitesList::getSites)
-                .orElse(Collections.emptyList());
+                .orElse(List.of());
+
         if (configuredSites.isEmpty()) {
             indexing.set(false);
             return new IndexingResponse(false, "Список сайтов пуст. Проверьте конфигурацию.");
         }
-        List<CompletableFuture<Void>> tasks = new ArrayList<>();
+
         for (SiteConfig siteConfig : configuredSites) {
-            tasks.add(CompletableFuture.runAsync(() -> indexSite(siteConfig)));
+            try {
+                Site existing = siteRepository.findByUrl(siteConfig.getUrl());
+                if (existing != null) {
+                    siteDeletionService.deleteSiteData(existing);
+                }
+
+                Site site = new Site();
+                site.setUrl(siteConfig.getUrl());
+                site.setName(siteConfig.getName());
+                site.setStatus(Status.INDEXING);
+                site.setStatusTime(LocalDateTime.now());
+                site.setLastError(null);
+
+                Site saved = siteRepository.saveAndFlush(site);
+
+                indexSiteByIdAsync(saved.getId(), siteConfig);
+
+            } catch (Exception e) {
+                log.error("Error preparing indexing for site {}: {}", siteConfig.getUrl(), e.getMessage(), e);
+            }
         }
-        CompletableFuture<Void> all = CompletableFuture.allOf(tasks.toArray(new CompletableFuture[0]));
-        all.whenComplete((v, ex) -> {
-            if (ex != null) log.error("allOf completed with exception: {}", ex.getMessage(), ex);
-            indexing.set(false);
-            log.info("Indexing completed, flag reset to false");
-        });
+
         return new IndexingResponse(true);
     }
+
+    @Async
+    public void indexSiteByIdAsync(Long siteId, SiteConfig siteConfig) {
+        indexSiteByIdTransactional(siteId, siteConfig);
+    }
+
     @Transactional
-    private void indexSite(SiteConfig siteConfig) {
+    public void indexSiteByIdTransactional(Long siteId, SiteConfig siteConfig) {
         String url = siteConfig.getUrl();
         try {
-            Site existingSite = siteRepository.findByUrl(url);
-            if (existingSite != null) {
-                siteRepository.delete(existingSite);
-            }
-            Site site = new Site();
-            site.setUrl(url);
-            site.setName(siteConfig.getName());
-            site.setStatus(Status.INDEXING);
-            site.setStatusTime(LocalDateTime.now());
-            site.setLastError(null);
-            siteRepository.save(site);
-            List<String> pageUrls = siteMapBuilder.build(site); // теперь возвращает List<String>
+            Site site = siteRepository.findById(siteId)
+                    .orElseThrow(() -> new IllegalStateException("Site not found: id=" + siteId));
+
+            List<String> pageUrls = siteMapBuilder.build(site);
+
             for (String pageUrl : pageUrls) {
                 try {
                     String content = pageIndexingService.fetchPageContent(pageUrl);
-                    pageIndexingService.createOrUpdatePage(site, pageUrl.replaceFirst(url, ""), content);
+                    String path = pageUrl.replaceFirst(url, "");
+                    pageIndexingService.createOrUpdatePage(site, path, content);
                 } catch (IOException e) {
                     log.error("Error indexing page {}: {}", pageUrl, e.getMessage());
                 }
             }
+
             site.setStatus(Status.INDEXED);
             site.setStatusTime(LocalDateTime.now());
             siteRepository.save(site);
@@ -97,6 +117,7 @@ public class IndexingServiceImpl implements IndexingService {
             }
         }
     }
+
     @Override
     public IndexingResponse stopIndexing() {
         if (!indexing.get()) {
@@ -106,6 +127,7 @@ public class IndexingServiceImpl implements IndexingService {
         siteMapBuilder.stopAll();
         return new IndexingResponse(true);
     }
+
     @Override
     @Transactional
     public IndexingResponse indexPage(String url) {

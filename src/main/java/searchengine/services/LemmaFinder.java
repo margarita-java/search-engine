@@ -5,8 +5,12 @@ import org.apache.lucene.morphology.russian.RussianLuceneMorphology;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.springframework.stereotype.Component;
+
 import java.io.IOException;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 @Component
 public class LemmaFinder {
@@ -20,7 +24,6 @@ public class LemmaFinder {
         this.morphology = new RussianLuceneMorphology();
     }
 
-    // Не статический метод теперь
     public String extractText(String html) {
         Document doc = Jsoup.parse(html);
         return doc.text();

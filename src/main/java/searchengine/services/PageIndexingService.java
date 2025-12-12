@@ -1,4 +1,5 @@
 package searchengine.services;
+
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -12,6 +13,7 @@ import searchengine.model.Site;
 import searchengine.repository.LemmaRepository;
 import searchengine.repository.PageIndexRepository;
 import searchengine.repository.PageRepository;
+
 import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
@@ -33,13 +35,11 @@ public class PageIndexingService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void createOrUpdatePage(Site site, String path, String content) {
 
-        // --- 1. Проверяем существующую страницу ---
-        Optional<Page> existingPageOpt = pageRepository.findByPathAndSite(path, site);
+        Optional<Page> existingPageOpt = pageRepository.findFirstByPathAndSiteId(path, site.getId());
 
         if (existingPageOpt.isPresent()) {
             Page existingPage = existingPageOpt.get();
 
-            // --- 1.1 Корректируем частоты лемм ---
             for (PageIndex idx : existingPage.getIndices()) {
                 Lemma lemma = idx.getLemma();
                 if (lemma != null) {
@@ -49,12 +49,9 @@ public class PageIndexingService {
                 }
             }
 
-            // --- 1.2 Удаляем страницу ---
-            // КАСКАД САМ УДАЛИТ ВСЕ PageIndex
             pageRepository.delete(existingPage);
         }
 
-        // --- 2. Создаём новую страницу ---
         Page page = new Page();
         page.setSite(site);
         page.setPath(path);
@@ -62,18 +59,16 @@ public class PageIndexingService {
         page.setContent(content);
         pageRepository.save(page);
 
-        // --- 3. Извлекаем текст и леммы ---
         String text = lemmaFinder.extractText(content);
         Map<String, Integer> lemmaMap = lemmaFinder.collectLemmas(text);
 
-        // --- 4. Создаём / обновляем леммы + PageIndex ---
         for (Map.Entry<String, Integer> entry : lemmaMap.entrySet()) {
 
             String lemmaText = entry.getKey();
             int count = entry.getValue();
 
-            // 4.1 Ищем лемму или создаём новую
-            Lemma lemma = lemmaRepository.findByLemmaAndSite(lemmaText, site)
+            Lemma lemma = lemmaRepository
+                    .findByLemmaAndSiteId(lemmaText, site.getId())
                     .orElseGet(() -> {
                         Lemma newLemma = new Lemma();
                         newLemma.setSite(site);
@@ -82,11 +77,9 @@ public class PageIndexingService {
                         return lemmaRepository.save(newLemma);
                     });
 
-            // 4.2 Обновляем частоту
             lemma.setFrequency(lemma.getFrequency() + count);
             lemmaRepository.save(lemma);
 
-            // 4.3 Создаём индекс
             PageIndex pageIndex = new PageIndex();
             pageIndex.setPage(page);
             pageIndex.setLemma(lemma);

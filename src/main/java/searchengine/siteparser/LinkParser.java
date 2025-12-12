@@ -1,4 +1,5 @@
 package searchengine.siteparser;
+
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
@@ -6,21 +7,27 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import searchengine.config.CrawlerConfig;
-import searchengine.model.*;
+import searchengine.model.Page;
+import searchengine.model.Site;
+import searchengine.model.Status;
 import searchengine.repository.PageIndexRepository;
 import searchengine.repository.PageRepository;
 import searchengine.repository.SiteRepository;
 import searchengine.services.LemmaFinder;
 import searchengine.services.PageProcessingService;
+
 import java.io.IOException;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.RecursiveAction;
 import java.util.concurrent.atomic.AtomicInteger;
+
 @Slf4j
 public class LinkParser extends RecursiveAction {
     private final String url;
-    //private final Site site;
     private final Long siteId;
     private final SiteRepository siteRepository;
     private final PageRepository pageRepository;
@@ -30,7 +37,8 @@ public class LinkParser extends RecursiveAction {
     private final LemmaFinder lemmaFinder;
     private final java.util.concurrent.ConcurrentHashMap.KeySetView<String, Boolean> visitedSet;
     private static final int UPDATE_INTERVAL = 10;
-    private final java.util.concurrent.ConcurrentHashMap<Site, AtomicInteger> sitePageCounters;
+    private final java.util.concurrent.ConcurrentHashMap<Long, AtomicInteger> sitePageCounters;
+
     public LinkParser(String url,
                       Long siteId,
                       SiteRepository siteRepository,
@@ -40,9 +48,8 @@ public class LinkParser extends RecursiveAction {
                       PageIndexRepository pageIndexRepository,
                       LemmaFinder lemmaFinder,
                       java.util.concurrent.ConcurrentHashMap.KeySetView<String, Boolean> visitedSet,
-                      java.util.concurrent.ConcurrentHashMap<Site, AtomicInteger> sitePageCounters) {
+                      java.util.concurrent.ConcurrentHashMap<Long, AtomicInteger> sitePageCounters) {
         this.url = url;
-        //this.site = site;
         this.siteId = siteId;
         this.siteRepository = siteRepository;
         this.pageRepository = pageRepository;
@@ -53,6 +60,7 @@ public class LinkParser extends RecursiveAction {
         this.visitedSet = visitedSet;
         this.sitePageCounters = sitePageCounters;
     }
+
     @Override
     protected void compute() {
         Site site = siteRepository.findById(siteId)
@@ -75,7 +83,7 @@ public class LinkParser extends RecursiveAction {
             }
             String path = url.replace(site.getUrl(), "");
             log.debug("Processing page (site={}, path={})", site.getUrl(), path);
-            Optional<Page> existingPageOpt = pageRepository.findByPathAndSite(path, site);
+            Optional<Page> existingPageOpt = pageRepository.findFirstByPathAndSiteId(path, site.getId());
             if (existingPageOpt.isPresent()) {
                 pageProcessingService.deletePageAndUpdateLemmas(existingPageOpt.get());
             }
@@ -84,8 +92,8 @@ public class LinkParser extends RecursiveAction {
             Map<String, Integer> lemmas = lemmaFinder.
                     collectLemmas(cleanText);
             pageProcessingService.savePageAndLemmas(site, path, statusCode, html, lemmas);
-            sitePageCounters.putIfAbsent(site, new AtomicInteger(0));
-            int count = sitePageCounters.get(site).incrementAndGet();
+            sitePageCounters.putIfAbsent(site.getId(), new AtomicInteger(0));
+            int count = sitePageCounters.get(site.getId()).incrementAndGet();
             if (count % UPDATE_INTERVAL == 0) {
                 site.setStatusTime(LocalDateTime.now());
                 siteRepository.save(site);

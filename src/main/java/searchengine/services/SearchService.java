@@ -33,7 +33,6 @@ public class SearchService {
             throw new BadRequestException("Задан пустой поисковый запрос");
         }
 
-        // --- 1. Поиск сайта, если указан ---
         Site siteEntity = null;
         if (site != null && !site.isEmpty()) {
             siteEntity = siteRepository.findByUrl(site);
@@ -45,19 +44,24 @@ public class SearchService {
             }
         }
 
-        // --- 2. Лемматизация запроса ---
         Map<String, Integer> lemmaMap = lemmaFinder.collectLemmas(query);
         if (lemmaMap.isEmpty()) {
             return new SearchResponse(true, 0, List.of());
         }
 
-        final Site finalSiteEntity = siteEntity;
+        final Site finalSite = siteEntity;
 
-        // --- 3. Находим леммы в БД ---
         List<Lemma> relevantLemmas = lemmaMap.keySet().stream()
-                .map(name -> finalSiteEntity != null
-                        ? lemmaRepository.findByLemmaAndSite(name, finalSiteEntity).orElse(null)
-                        : lemmaRepository.findByLemma(name).orElse(null))
+                .map(lemma -> {
+                    if (finalSite != null) {
+                        return lemmaRepository.findByLemmaAndSiteId(lemma, finalSite.getId()).orElse(null);
+                    } else {
+                        return lemmaRepository.findAll().stream()
+                                .filter(l -> l.getLemma().equals(lemma))
+                                .findFirst()
+                                .orElse(null);
+                    }
+                })
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
@@ -65,9 +69,8 @@ public class SearchService {
             return new SearchResponse(true, 0, List.of());
         }
 
-        // --- 4. Фильтрация "мусорных" частотных слов ---
         relevantLemmas = relevantLemmas.stream()
-                .filter(l -> l.getFrequency() <= 20)  // ← ключевая правка
+                .filter(l -> l.getFrequency() <= 20)
                 .sorted(Comparator.comparingInt(Lemma::getFrequency))
                 .collect(Collectors.toList());
 
@@ -75,16 +78,14 @@ public class SearchService {
             return new SearchResponse(true, 0, List.of());
         }
 
-        // --- 5. Пересечение страниц по леммам ---
         Set<Page> finalPages = null;
 
         for (Lemma lemma : relevantLemmas) {
-
             List<PageIndex> indexes = pageIndexRepository.findByLemma(lemma);
 
             Set<Page> pagesForLemma = indexes.stream()
                     .map(PageIndex::getPage)
-                    .filter(p -> finalSiteEntity == null || p.getSite().equals(finalSiteEntity))
+                    .filter(p -> finalSite == null || p.getSite().equals(finalSite))
                     .collect(Collectors.toSet());
 
             if (finalPages == null) {
@@ -93,16 +94,13 @@ public class SearchService {
                 finalPages.retainAll(pagesForLemma);
             }
 
-            if (finalPages.isEmpty()) {
-                break;
-            }
+            if (finalPages.isEmpty()) break;
         }
 
         if (finalPages == null || finalPages.isEmpty()) {
             return new SearchResponse(true, 0, List.of());
         }
 
-        // --- 6. Подсчет релевантности ---
         Map<Page, Float> relevance = new HashMap<>();
         float maxAbsRel = 0f;
 
@@ -124,7 +122,6 @@ public class SearchService {
         final float finalMaxRel = maxAbsRel;
         final Set<String> finalLemmaNames = lemmaMap.keySet();
 
-        // --- 7. Формирование результатов ---
         List<SearchResult> results = relevance.entrySet().stream()
                 .sorted(Map.Entry.<Page, Float>comparingByValue().reversed())
                 .skip(offset)
@@ -150,11 +147,6 @@ public class SearchService {
                 })
                 .collect(Collectors.toList());
 
-        // --- 8. Ответ ---
-        SearchResponse response = new SearchResponse();
-        response.setResult(true);
-        response.setCount(finalPages.size());
-        response.setData(results);
-        return response;
+        return new SearchResponse(true, finalPages.size(), results);
     }
 }
