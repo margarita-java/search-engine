@@ -12,4 +12,5 @@ import org.springframework.stereotype.Component;
 public class CrawlerConfig {
     private String userAgent;
     private String referrer;
+
 }

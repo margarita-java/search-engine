@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PageIndexRepository extends JpaRepository<PageIndex, Long> {
+
     void deleteAllByPage(Page page);
 
     List<PageIndex> findAllByPage(Page page);

@@ -11,6 +11,7 @@ import java.util.Objects;
 @Getter
 @Setter
 public class PageIndex {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
