@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 @Slf4j
 public class SiteMapBuilder {
+
     private final PageRepository pageRepository;
     private final SiteRepository siteRepository;
     private final CrawlerConfig crawlerConfig;
