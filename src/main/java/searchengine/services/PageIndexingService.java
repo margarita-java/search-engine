@@ -22,6 +22,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class PageIndexingService {
 
+
     private final PageRepository pageRepository;
     private final LemmaRepository lemmaRepository;
     private final PageIndexRepository pageIndexRepository;

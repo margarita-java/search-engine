@@ -14,6 +14,7 @@ import searchengine.repository.SiteRepository;
 @RequiredArgsConstructor
 public class SiteDeletionService {
 
+
     private final SiteRepository siteRepository;
     private final PageRepository pageRepository;
     private final LemmaRepository lemmaRepository;

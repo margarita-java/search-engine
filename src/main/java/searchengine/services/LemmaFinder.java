@@ -15,6 +15,7 @@ import java.util.Map;
 @Component
 public class LemmaFinder {
 
+
     private final LuceneMorphology morphology;
     private static final List<String> EXCLUDED_PARTS = List.of(
             "СОЮЗ", "ПРЕДЛ", "ЧАСТ", "МЕЖД"

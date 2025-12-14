@@ -21,6 +21,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class PageProcessingService {
+
     private final PageRepository pageRepository;
     private final LemmaRepository lemmaRepository;
     private final PageIndexRepository pageIndexRepository;

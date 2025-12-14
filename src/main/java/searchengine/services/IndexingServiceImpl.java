@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class IndexingServiceImpl implements IndexingService {
 
     private static final AtomicBoolean indexing = new AtomicBoolean(false);
-
     private final SitesList sitesList;
     private final SiteRepository siteRepository;
     private final SiteMapBuilder siteMapBuilder;

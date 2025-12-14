@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 public class LinkParser extends RecursiveAction {
+
     private final String url;
     private final Long siteId;
     private final SiteRepository siteRepository;
