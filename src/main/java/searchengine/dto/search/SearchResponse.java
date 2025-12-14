@@ -8,6 +8,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 public class SearchResponse {
+
     private boolean result;
     private int count;
     private List<SearchResult> data;

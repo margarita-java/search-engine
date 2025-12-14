@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class SearchService {
 
+
     private final SiteRepository siteRepository;
     private final LemmaFinder lemmaFinder;
     private final PageRepository pageRepository;
